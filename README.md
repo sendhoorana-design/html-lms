@@ -393,3 +393,11 @@ Each report now has an **Output (rendered web page)** page between the evaluatio
 ## Faculty on reports
 
 The report's "Faculty Handling" line shows the faculty each student is assigned to (Students tab → managing admin). Set how a faculty name prints under **Admin Requests → Name on reports → Edit** (e.g. `Mr. A. Sendhooran, AP/CSE`); blank uses the account's full name. Students with no assigned faculty fall back to the default line in `server/utils/reportPdf.js`.
+
+## Events (Bug Hunt)
+
+A new **Events** tab for students and admins. The first event is *Bug Hunt – Unit 4 JavaScript*: 15 small web pages, each with 2 bugs (30 marks, 1 per bug fixed, 60 minutes, one attempt).
+
+- **Admin → Events**: main admin presses *Load "Bug Hunt – Unit 4 JavaScript"* once, then *Open to students*. *Results* lists each student (register no., class, marks); per-student **PDF** and **Download all reports (PDF)** (score list + every student's front page, question-wise evaluation and submitted code). *Reset* deletes an attempt so the student can retake. Sub-admins only see their own students.
+- **Student → Events**: pick the event, fix the code in the editor (live preview, autosave, timer), *Submit all*; the result (bugs fixed / not fixed per question) is shown instantly. Time-out auto-submits.
+- Grading is static (`server/utils/eventGrader.js`): rules on the comment-stripped code plus a compile-only syntax check. Student code is never executed on the server. Solutions/rules are never sent to students. Questions live in `server/data/bugHuntEvent.js`.

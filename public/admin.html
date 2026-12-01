@@ -32,6 +32,7 @@
   <button class="tab-btn" data-tab="tracker">Assignment Tracker</button>
   <button class="tab-btn" data-tab="challenges">Challenges</button>
   <button class="tab-btn" data-tab="presentations">Presentations</button>
+  <button class="tab-btn" data-tab="events">Events</button>
   <button class="tab-btn" data-tab="feedback">Feedback</button>
   <button class="tab-btn" data-tab="admins" id="adminsTabBtn" style="display:none;">Admin Requests</button>
 </div>
@@ -340,6 +341,28 @@
       <thead><tr><th>S.No</th><th>Register Number</th><th>Student Name</th><th>Class</th><th>Status</th><th>Score /100</th><th>Marks /40</th><th>Violations</th><th>Time left</th><th></th></tr></thead>
       <tbody id="trkBody"></tbody>
     </table>
+  </div>
+
+  <!-- EVENTS (Bug Hunt) -->
+  <div id="tab-events" class="tab-panel" style="display:none;">
+    <h2 style="margin-top:0;">Events</h2>
+    <p class="muted">Bug Hunt events: students fix buggy code in the browser; on submit it is evaluated instantly. Open an event to see results and download PDF reports.</p>
+    <div id="evSuperBar" style="display:none; margin-bottom:12px;"><button id="evSeedBtn" type="button">Load "Bug Hunt – Unit 4 JavaScript" (15 questions)</button> <span class="muted" id="evSeedMsg"></span></div>
+    <div id="evAdminList"></div>
+    <div id="evResultsCard" class="card" style="display:none; margin-top:14px;">
+      <div class="flex-between" style="gap:10px; flex-wrap:wrap;">
+        <h3 style="margin:0;" id="evResTitle"></h3>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="muted" id="evResMsg"></span>
+          <button class="secondary" id="evResRefresh" type="button">Refresh</button>
+          <button id="evResPdfAll" type="button">Download all reports (PDF)</button>
+        </div>
+      </div>
+      <table style="margin-top:10px;">
+        <thead><tr><th>S.No</th><th>Register Number</th><th>Student Name</th><th>Class</th><th>Status</th><th>Marks</th><th>Submitted</th><th></th></tr></thead>
+        <tbody id="evResBody"></tbody>
+      </table>
+    </div>
   </div>
 
   <!-- PRESENTATIONS (live slide sharing) -->

@@ -1303,11 +1303,178 @@
 
   function showTab(which) {
     const challenges = which === 'challenges';
-    $('examsPane').style.display = challenges ? 'none' : 'block';
+    const events = which === 'events';
+    $('examsPane').style.display = (challenges || events) ? 'none' : 'block';
     $('challengesPane').style.display = challenges ? 'block' : 'none';
-    $('tabExamsBtn').classList.toggle('active', !challenges);
+    $('eventsPane').style.display = events ? 'block' : 'none';
+    $('tabExamsBtn').classList.toggle('active', !challenges && !events);
     $('tabChallengesBtn').classList.toggle('active', challenges);
+    $('tabEventsBtn').classList.toggle('active', events);
     if (challenges) loadChallenges();
+    if (events) loadEvents();
+  }
+
+  // ---------------- Events (Bug Hunt) ----------------
+  let evState = null; // { id, questions, answers: {idx: code}, cur, endsAt, cm, timer, saveTimer, done }
+
+  async function loadEvents() {
+    const host = $('evList');
+    host.innerHTML = '<div class="muted">Loading…</div>';
+    try {
+      const data = await api('/api/events/student');
+      const list = data.events || [];
+      if (!list.length) { host.innerHTML = '<div class="muted">No events are open right now.</div>'; return; }
+      host.innerHTML = '';
+      list.forEach((e) => {
+        const card = document.createElement('div');
+        card.className = 'ev-card';
+        const status = e.status === 'submitted' ? `Submitted – ${e.score} / ${e.max_score}` : e.status === 'in_progress' ? 'In progress' : 'Not started';
+        card.innerHTML = `<div><h3>${escapeHtml(e.title)}</h3><div class="muted" style="font-size:13px;">${escapeHtml(e.description || '')}</div>
+          <div class="muted" style="font-size:12px; margin-top:6px;">${e.question_count} questions · ${e.time_limit_minutes} min · ${escapeHtml(status)}</div></div>`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = e.status === 'submitted' ? 'View result' : e.status === 'in_progress' ? 'Resume' : 'Start';
+        btn.addEventListener('click', () => openEvent(e.id));
+        card.appendChild(btn);
+        host.appendChild(card);
+      });
+    } catch (err) { host.innerHTML = `<div class="muted">${escapeHtml(err.message)}</div>`; }
+  }
+
+  function evShowResult(result, title) {
+    $('evTitle').textContent = title;
+    $('evPlay').style.display = 'none';
+    $('evRunBtn').style.display = 'none';
+    $('evSubmitBtn').style.display = 'none';
+    $('evTimer').textContent = '';
+    $('evSaved').textContent = '';
+    const box = $('evResult');
+    box.style.display = 'block';
+    const rows = (result.questions || []).map((q, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(q.title)}</td>
+      <td>${q.bugs.map((b) => `<div class="${b.passed ? 'ev-ok' : 'ev-no'}">${b.passed ? 'Fixed' : 'Not fixed'} <span style="font-weight:400;">– ${escapeHtml(b.label)}</span></div>`).join('')}</td>
+      <td style="text-align:center;">${q.marks} / ${q.max}</td></tr>`).join('');
+    box.innerHTML = `<h2 style="margin-top:0;">Your result: ${result.score} / ${result.max_score}</h2>
+      <div class="muted" style="margin-bottom:12px;">Submitted ${result.submitted_at ? new Date(result.submitted_at).toLocaleString() : ''}</div>
+      <table><thead><tr><th>#</th><th>Question</th><th>Bugs</th><th>Marks</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  async function openEvent(id) {
+    let data;
+    try { data = await api('/api/events/student/' + id); } catch (e) { alert(e.message); return; }
+    $('evOverlay').style.display = 'flex';
+    $('evResult').style.display = 'none';
+    $('evPlay').style.display = 'flex';
+    $('evRunBtn').style.display = '';
+    $('evSubmitBtn').style.display = '';
+    $('evTitle').textContent = data.title;
+    if (data.status === 'submitted') { evState = null; evShowResult(data.result, data.title); return; }
+    const answers = {};
+    (data.answers || []).forEach((a) => { answers[a.q_index] = a.code; });
+    const skew = data.server_now ? Date.now() - new Date(data.server_now).getTime() : 0;
+    evState = { id, questions: data.questions, answers, cur: 0, endsAt: new Date(data.ends_at).getTime() + skew, cm: null, timer: null, saveTimer: null, done: false };
+    const nav = $('evNav');
+    nav.innerHTML = '';
+    data.questions.forEach((q, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'secondary'; b.textContent = 'Q' + (i + 1); b.dataset.i = String(i);
+      b.addEventListener('click', () => evGo(i));
+      nav.appendChild(b);
+    });
+    if (!evState.cm) {
+      evState.cm = CodeMirror($('evEditorHost'), { value: '', mode: 'htmlmixed', theme: 'dracula', lineNumbers: true, indentUnit: 2, lineWrapping: true });
+      evState.cm.on('change', () => {
+        if (evState.loading) return;
+        evState.answers[evState.cur] = evState.cm.getValue();
+        evMarkEdited();
+        clearTimeout(evState.saveTimer);
+        evState.saveTimer = setTimeout(evSaveDraft, 1500);
+      });
+    }
+    evGo(0);
+    evTick();
+    evState.timer = setInterval(evTick, 1000);
+  }
+
+  function evMarkEdited() {
+    if (!evState) return;
+    [...$('evNav').children].forEach((b, i) => {
+      b.classList.toggle('active', i === evState.cur);
+      b.classList.toggle('edited', evState.answers[i] != null && evState.answers[i] !== evState.questions[i].code);
+    });
+  }
+
+  function evGo(i) {
+    if (!evState) return;
+    evState.cur = i;
+    const q = evState.questions[i];
+    $('evTask').innerHTML = `<b>Q${i + 1}. ${escapeHtml(q.title)}</b> <span class="muted">· ${escapeHtml(q.concept || '')}</span><div style="margin-top:4px;">${escapeHtml(q.task)}</div>`;
+    evState.loading = true;
+    evState.cm.setValue(evState.answers[i] != null ? evState.answers[i] : q.code);
+    evState.loading = false;
+    evState.cm.refresh();
+    evMarkEdited();
+    evRun();
+  }
+
+  function evRun() {
+    if (!evState) return;
+    const code = evState.cm.getValue();
+    $('evPreview').srcdoc = '<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:10px;">' + code;
+  }
+
+  function evCollect() {
+    return evState.questions.map((q, i) => ({ q_index: i, code: evState.answers[i] != null ? evState.answers[i] : q.code }));
+  }
+
+  async function evSaveDraft() {
+    if (!evState || evState.done) return;
+    try {
+      await api(`/api/events/student/${evState.id}/draft`, { method: 'PUT', body: JSON.stringify({ answers: evCollect() }) });
+      $('evSaved').textContent = 'Saved ' + new Date().toLocaleTimeString();
+    } catch (e) { $('evSaved').textContent = 'Not saved – check connection'; }
+  }
+
+  function evTick() {
+    if (!evState || evState.done) return;
+    const left = Math.max(0, Math.round((evState.endsAt - Date.now()) / 1000));
+    const m = Math.floor(left / 60); const s = left % 60;
+    $('evTimer').textContent = `${m}:${String(s).padStart(2, '0')}`;
+    $('evTimer').classList.toggle('low', left <= 300);
+    if (left <= 0) evSubmit(true);
+  }
+
+  async function evSubmit(auto) {
+    if (!evState || evState.done) return;
+    if (!auto && !confirm('Submit now? You cannot change your answers afterwards.')) return;
+    evState.done = true;
+    clearInterval(evState.timer); clearTimeout(evState.saveTimer);
+    try {
+      const data = await api(`/api/events/student/${evState.id}/submit`, { method: 'POST', body: JSON.stringify({ answers: evCollect() }) });
+      evShowResult(data.result, $('evTitle').textContent);
+      loadEvents();
+    } catch (e) { evState.done = false; evState.timer = setInterval(evTick, 1000); alert('Could not submit: ' + e.message); }
+  }
+
+  function evClose() {
+    if (evState && !evState.done) evSaveDraft();
+    if (evState) { clearInterval(evState.timer); clearTimeout(evState.saveTimer); }
+    evState = null;
+    $('evOverlay').style.display = 'none';
+    $('evEditorHost').innerHTML = '';
+    loadEvents();
+  }
+
+  function wireEvents() {
+    $('tabEventsBtn').addEventListener('click', () => showTab('events'));
+    $('evExitBtn').addEventListener('click', evClose);
+    $('evSubmitBtn').addEventListener('click', () => evSubmit(false));
+    $('evRunBtn').addEventListener('click', evRun);
+    $('evResetBtn').addEventListener('click', () => {
+      if (!evState) return;
+      if (!confirm('Reset this question to the original buggy code?')) return;
+      delete evState.answers[evState.cur];
+      evGo(evState.cur);
+    });
   }
 
   function updatePointsChip() {
@@ -1620,6 +1787,7 @@
   }
 
   function wireChallenges() {
+    wireEvents();
     $('tabExamsBtn').addEventListener('click', () => showTab('exams'));
     $('tabChallengesBtn').addEventListener('click', () => showTab('challenges'));
     ['chFilterType', 'chFilterUnit', 'chFilterStatus'].forEach((id) => $(id).addEventListener('change', renderChallengeGrid));

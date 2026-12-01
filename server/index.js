@@ -13,6 +13,7 @@ const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
 const studentRoutes = require('./routes/student');
 const presentationRoutes = require('./routes/presentations');
+const eventRoutes = require('./routes/events');
 const User = require('./models/User');
 
 const app = express();
@@ -34,6 +35,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/student', studentRoutes);
 app.use('/api/presentations', presentationRoutes);
+app.use('/api/events', eventRoutes);
 
 app.get('/', (req, res) => res.redirect('/login.html'));
 

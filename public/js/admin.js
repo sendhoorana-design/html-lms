@@ -90,8 +90,10 @@
 
     socket = io({ withCredentials: true });
     socket.on('violation', () => { loadMonitor(); flashMonitorTab(); });
+    socket.on('event:submitted', () => { if (evAdminCurrent) refreshEventResults(); });
     socket.on('heartbeat', () => { loadMonitor(); });
     socket.on('status_change', () => { loadMonitor(); });
+    wireEventsAdmin();
     wireTracker(); // after the socket exists so live events can trigger refreshes
 
     // Admins list is needed to render student "Managed by" names and the admin dropdown, so
@@ -445,6 +447,99 @@
     trkRefreshSoon.t = setTimeout(loadTracker, 800);
   }
 
+  // ---------------- Events (Bug Hunt) ----------------
+  let evAdminCurrent = null;
+
+  async function loadEventsAdmin() {
+    const host = $('evAdminList');
+    try {
+      const data = await api('/api/events/admin');
+      $('evSuperBar').style.display = data.is_super ? 'block' : 'none';
+      const list = data.events || [];
+      if (!list.length) { host.innerHTML = '<div class="muted">No events yet.' + (data.is_super ? ' Load the Bug Hunt above.' : '') + '</div>'; return; }
+      host.innerHTML = '';
+      list.forEach((e) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.style.marginBottom = '10px';
+        card.innerHTML = `<div class="flex-between" style="gap:10px; flex-wrap:wrap;">
+          <div><b>${escapeHtml(e.title)}</b> <span class="muted">· ${e.question_count} questions · ${e.time_limit_minutes} min</span>
+            <div class="muted" style="font-size:13px;">${e.submitted} submitted · ${e.in_progress} in progress · ${e.active ? '<b>Open to students</b>' : 'Closed'}</div></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;"></div></div>`;
+        const btns = card.querySelector('div > div:last-child');
+        const mk = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', fn); btns.appendChild(b); };
+        mk('Results', '', () => openEventResults(e));
+        if (data.is_super) {
+          mk(e.active ? 'Close event' : 'Open to students', 'secondary', async () => {
+            await api('/api/events/admin/' + e.id, { method: 'PUT', body: JSON.stringify({ active: !e.active }) });
+            loadEventsAdmin();
+          });
+          mk('Delete', 'secondary', async () => {
+            if (!confirm('Delete this event and ALL student attempts? This cannot be undone.')) return;
+            await api('/api/events/admin/' + e.id, { method: 'DELETE' });
+            if (evAdminCurrent && evAdminCurrent.id === e.id) { evAdminCurrent = null; $('evResultsCard').style.display = 'none'; }
+            loadEventsAdmin();
+          });
+        }
+        host.appendChild(card);
+      });
+    } catch (err) { host.innerHTML = `<div class="muted">${escapeHtml(err.message)}</div>`; }
+  }
+
+  async function openEventResults(e) {
+    evAdminCurrent = e;
+    $('evResultsCard').style.display = 'block';
+    $('evResTitle').textContent = 'Results – ' + e.title;
+    await refreshEventResults();
+    $('evResultsCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function refreshEventResults() {
+    if (!evAdminCurrent) return;
+    const body = $('evResBody');
+    try {
+      const data = await api(`/api/events/admin/${evAdminCurrent.id}/results`);
+      body.innerHTML = '';
+      if (!data.rows.length) { body.innerHTML = '<tr><td colspan="8" class="muted">No attempts yet.</td></tr>'; return; }
+      data.rows.forEach((r, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${i + 1}</td><td>${escapeHtml(r.reg_no)}</td><td>${escapeHtml(r.full_name)}</td><td>${escapeHtml(r.section)}</td>
+          <td>${r.status === 'submitted' ? 'Submitted' : 'In progress'}</td><td>${r.score == null ? '—' : `${r.score} / ${r.max_score}`}</td>
+          <td>${r.submitted_at ? new Date(r.submitted_at).toLocaleString() : '—'}</td><td></td>`;
+        const cell = tr.lastElementChild;
+        cell.style.whiteSpace = 'nowrap';
+        if (r.status === 'submitted') {
+          const pdf = document.createElement('button'); pdf.type = 'button'; pdf.className = 'secondary'; pdf.textContent = 'PDF';
+          pdf.addEventListener('click', () => downloadPdf(`/api/events/admin/attempts/${r.attempt_id}/report.pdf`, `${r.full_name}.pdf`, $('evResMsg')));
+          cell.appendChild(pdf); cell.appendChild(document.createTextNode(' '));
+        }
+        const rs = document.createElement('button'); rs.type = 'button'; rs.className = 'secondary'; rs.textContent = 'Reset';
+        rs.addEventListener('click', async () => {
+          if (!confirm(`Reset ${r.full_name}'s attempt? Their answers and score are deleted and they can retake the event.`)) return;
+          await api('/api/events/admin/attempts/' + r.attempt_id, { method: 'DELETE' });
+          refreshEventResults(); loadEventsAdmin();
+        });
+        cell.appendChild(rs);
+        body.appendChild(tr);
+      });
+    } catch (err) { body.innerHTML = `<tr><td colspan="8" class="muted">${escapeHtml(err.message)}</td></tr>`; }
+  }
+
+  function wireEventsAdmin() {
+    $('evSeedBtn').addEventListener('click', async () => {
+      $('evSeedMsg').textContent = 'Loading…';
+      try {
+        const r = await api('/api/events/admin/seed-bughunt', { method: 'POST', body: '{}' });
+        $('evSeedMsg').textContent = r.existed ? 'Already loaded.' : 'Loaded (closed). Press "Open to students" to start it.';
+        loadEventsAdmin();
+      } catch (e) { $('evSeedMsg').textContent = e.message; }
+    });
+    $('evResRefresh').addEventListener('click', refreshEventResults);
+    $('evResPdfAll').addEventListener('click', () => {
+      if (evAdminCurrent) downloadPdf(`/api/events/admin/${evAdminCurrent.id}/report.pdf`, 'event_reports.pdf', $('evResMsg'));
+    });
+  }
+
   async function loadTracker() {
     if (trkLoading) return;
     trkLoading = true;
@@ -551,6 +646,7 @@
     if (tab === 'challenges') loadChallengesAdmin();
     if (tab === 'presentations') loadPresentations();
     if (tab === 'tracker') loadTracker();
+    if (tab === 'events') loadEventsAdmin();
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab-panel').forEach((p) => p.style.display = (p.id === `tab-${tab}` ? 'block' : 'none'));
   }

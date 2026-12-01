@@ -118,6 +118,28 @@
   .ch-shake { animation:ch-shake .4s; }
   @keyframes ch-pop { 0%{transform:scale(.6);opacity:0} 60%{transform:scale(1.15);opacity:1} 100%{transform:scale(1)} }
   .ch-pop { animation:ch-pop .5s ease; }
+  .ev-card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:12px; display:flex; gap:14px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  .ev-card h3 { margin:0 0 4px; }
+  #evOverlay { position:fixed; inset:0; background:var(--bg, #0f1420); z-index:9000; display:none; flex-direction:column; }
+  #evOverlay .ev-top { display:flex; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  #evOverlay .ev-top h3 { margin:0; font-size:16px; flex:1; min-width:160px; }
+  #evTimer { font-variant-numeric:tabular-nums; font-weight:700; }
+  #evTimer.low { color:#ff6b6b; }
+  .ev-body { flex:1; display:flex; min-height:0; }
+  .ev-nav { width:84px; padding:10px; border-right:1px solid var(--border); overflow:auto; display:flex; flex-direction:column; gap:6px; }
+  .ev-nav button { padding:6px 0; font-size:13px; }
+  .ev-nav button.active { outline:2px solid var(--accent); }
+  .ev-nav button.edited { background:var(--accent); color:#fff; }
+  .ev-main { flex:1; display:flex; flex-direction:column; min-width:0; padding:12px 16px; gap:8px; }
+  .ev-task { background:var(--panel-2); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px; }
+  .ev-work { flex:1; display:flex; gap:10px; min-height:0; }
+  .ev-work > div { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .ev-work .CodeMirror { flex:1; height:100% !important; font-size:14px; border-radius:8px; }
+  .ev-work iframe { flex:1; width:100%; background:#fff; border:1px solid var(--border); border-radius:8px; }
+  .ev-res { max-width:760px; margin:20px auto; padding:0 16px; overflow:auto; }
+  .ev-res table { width:100%; }
+  .ev-ok { color:#4cd48a; font-weight:600; } .ev-no { color:#ff6b6b; font-weight:600; }
+  @media (max-width: 760px) { .ev-body { flex-direction:column; } .ev-nav { width:auto; flex-direction:row; flex-wrap:wrap; border-right:0; border-bottom:1px solid var(--border); } .ev-work { flex-direction:column; } }
   #confettiCanvas { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:9999; }
 </style>
 </head>
@@ -138,6 +160,7 @@
     <div class="st-tabs">
       <button class="st-tab active" id="tabExamsBtn" type="button">Exams</button>
       <button class="st-tab" id="tabChallengesBtn" type="button">Challenges</button>
+      <button class="st-tab" id="tabEventsBtn" type="button">Events</button>
       <div class="pts-chip" id="ptsChip" style="display:none;"><span id="ptsChipValue">0</span> pts <small id="ptsChipRank"></small></div>
     </div>
 
@@ -147,6 +170,12 @@
         <thead><tr><th>Exam</th><th>Status</th><th>Time limit</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
+    </div>
+
+    <div id="eventsPane" style="display:none;">
+      <h2 style="margin-bottom:4px;">Events</h2>
+      <div class="muted" style="font-size:13px;">Timed events such as Bug Hunts. You get one attempt – your result appears as soon as you submit.</div>
+      <div id="evList" style="margin-top:14px;"></div>
     </div>
 
     <div id="challengesPane" style="display:none;">
@@ -259,6 +288,26 @@
   </div>
 </div>
 
+
+<!-- Event player (Bug Hunt) -->
+<div id="evOverlay">
+  <div class="ev-top">
+    <h3 id="evTitle"></h3>
+    <span class="muted" id="evSaved" style="font-size:12px;"></span>
+    <span id="evTimer"></span>
+    <button class="secondary" id="evExitBtn" type="button">Close</button>
+    <button id="evSubmitBtn" type="button">Submit all</button>
+  </div>
+  <div class="ev-body" id="evPlay">
+    <div class="ev-nav" id="evNav"></div>
+    <div class="ev-main">
+      <div class="ev-task" id="evTask"></div>
+      <div style="display:flex; gap:8px;"><button class="secondary" id="evRunBtn" type="button">Run preview</button><button class="secondary" id="evResetBtn" type="button">Reset this question</button></div>
+      <div class="ev-work"><div id="evEditorHost"></div><div><iframe id="evPreview" sandbox="allow-scripts" title="Preview"></iframe></div></div>
+    </div>
+  </div>
+  <div class="ev-res" id="evResult" style="display:none;"></div>
+</div>
 
 <!-- Challenge player: one challenge at a time (quiz / fill / fix / order). -->
 <canvas id="confettiCanvas" style="display:none;"></canvas>

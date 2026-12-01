@@ -314,4 +314,4 @@ function addPageNumbers(doc) {
   // at draw time instead, so nothing to do here. Kept for a future switch to buffered mode.
 }
 
-module.exports = { newDoc, addReport, addScoreList, addPageNumbers, studentFacts };
+module.exports = { newDoc, addReport, addScoreList, addPageNumbers, studentFacts, letterhead, drawRow, rowHeight, fmtDate, fmt, COURSE, M };
