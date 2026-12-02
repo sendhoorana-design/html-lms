@@ -332,7 +332,7 @@ router.get('/exams', asyncHandler(async (req, res) => {
 // one bad row in the admin's checks UI.
 function sanitizeChecks(rawChecks) {
   if (!Array.isArray(rawChecks)) return [];
-  const allowedTypes = ['selector_exists', 'text_contains', 'html_contains'];
+  const allowedTypes = ['selector_exists', 'text_contains', 'html_contains', 'html_contains_ci'];
   return rawChecks
     .filter((c) => c && typeof c === 'object' && c.label && allowedTypes.includes(c.type))
     .map((c) => ({
@@ -342,9 +342,9 @@ function sanitizeChecks(rawChecks) {
       min_count: c.type === 'selector_exists' ? Math.max(1, parseInt(c.min_count, 10) || 1) : 1,
       text: c.type === 'text_contains' ? String(c.text || '').slice(0, 500) : '',
       case_sensitive: c.type === 'text_contains' ? !!c.case_sensitive : false,
-      pattern: c.type === 'html_contains' ? String(c.pattern || '').slice(0, 500) : ''
+      pattern: (c.type === 'html_contains' || c.type === 'html_contains_ci') ? String(c.pattern || '').slice(0, 500) : ''
     }))
-    .filter((c) => (c.type === 'selector_exists' && c.selector) || (c.type === 'text_contains' && c.text) || (c.type === 'html_contains' && c.pattern));
+    .filter((c) => (c.type === 'selector_exists' && c.selector) || (c.type === 'text_contains' && c.text) || ((c.type === 'html_contains' || c.type === 'html_contains_ci') && c.pattern));
 }
 
 router.post('/exams', asyncHandler(async (req, res) => {

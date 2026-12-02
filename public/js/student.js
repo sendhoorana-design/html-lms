@@ -10,6 +10,7 @@
   let proctoringActive = false;
   let currentInstructions = '';
   let currentRequirements = [];
+  let currentSchema = null;
   let lastAssignments = [];
   let examMulti = false;
   let examFiles = {};
@@ -425,6 +426,8 @@
     $('examTitle').textContent = data.assignment.title;
     currentInstructions = data.assignment.instructions || '';
     currentRequirements = data.requirements || [];
+    currentSchema = data.assignment.schema || null;
+    $('selfEvalBtn').style.display = data.assignment.self_evaluate && !data.readOnly ? 'inline-block' : 'none';
 
     const proctoringEnabled = data.assignment.proctoring_enabled !== false;
     $('proctoringOffBadge').style.display = proctoringEnabled ? 'none' : 'inline-block';
@@ -475,9 +478,16 @@
     openInstructionsModal();
   }
 
-  function renderInstructionsModal(title, instructions, requirements) {
+  function renderInstructionsModal(title, instructions, requirements, schema) {
     $('instructionsModalTitle').textContent = title || 'Instructions';
     $('instructionsModalBody').textContent = instructions || 'No instructions were provided for this exam.';
+    const sw = $('instructionsSchemaWrap');
+    if (schema && schema.components) {
+      sw.style.display = 'block';
+      $('instructionsSchemaTable').innerHTML = '<tr><th style="text-align:left;">Component</th><th>Marks</th><th style="text-align:left;">Evaluated by</th></tr>' +
+        schema.components.map((c) => `<tr><td>${escapeHtml(c.name)}</td><td style="text-align:center;">${c.max}</td><td>${c.manual ? 'Faculty' : 'Test cases (auto)'}</td></tr>`).join('') +
+        `<tr><td><b>Total</b></td><td style="text-align:center;"><b>${schema.total}</b></td><td></td></tr>`;
+    } else { sw.style.display = 'none'; }
     const list = $('instructionsRequirementsList');
     if (requirements && requirements.length) {
       $('instructionsRequirementsWrap').style.display = 'block';
@@ -490,7 +500,7 @@
   }
 
   function openInstructionsModal() {
-    renderInstructionsModal($('examTitle').textContent, currentInstructions, currentRequirements);
+    renderInstructionsModal($('examTitle').textContent, currentInstructions, currentRequirements, currentSchema);
     $('instructionsStartBtn').style.display = 'none';
   }
 
@@ -500,7 +510,7 @@
   function showAssignmentPreview(id) {
     const a = lastAssignments.find((x) => x.assignment_id === id);
     if (!a) return;
-    renderInstructionsModal(a.title, a.instructions, a.requirements);
+    renderInstructionsModal(a.title, a.instructions, a.requirements, a.schema);
     const startBtn = $('instructionsStartBtn');
     if (a.status === 'not_started' || a.status === 'in_progress') {
       startBtn.style.display = 'inline-block';
@@ -829,6 +839,21 @@
         <span class="muted">${escapeHtml((v.created_at || '').slice(0,19))}</span>
       </div>
     `).join('');
+  }
+
+  // Self-evaluate: run the test cases on the current code and show pass/fail + marks.
+  async function selfEvaluate() {
+    if (!currentAssignmentId) return;
+    const btn = $('selfEvalBtn');
+    btn.disabled = true; btn.textContent = 'Evaluating…';
+    try {
+      const code = examMulti ? combineFiles(examFiles, true) : cm.getValue();
+      const r = await api(`/api/student/assignments/${currentAssignmentId}/self-check`, { method: 'POST', body: JSON.stringify({ code }) });
+      renderTestResults(r.results.map((x) => ({ label: x.label, passed: x.passed })), r.score);
+      $('studentScoreBadge').innerHTML = `<span class="score-badge ${r.score >= 80 ? 'high' : r.score >= 50 ? 'mid' : 'low'}">${r.auto_awarded} / ${r.auto_max} auto marks</span>`;
+      $('testResultsPane').style.display = 'flex';
+    } catch (e) { alert(e.message); }
+    btn.disabled = false; btn.textContent = 'Self-evaluate';
   }
 
   function renderTestResults(testResults, score) {
@@ -1466,6 +1491,7 @@
 
   function wireEvents() {
     $('tabEventsBtn').addEventListener('click', () => showTab('events'));
+    $('selfEvalBtn').addEventListener('click', selfEvaluate);
     $('evExitBtn').addEventListener('click', evClose);
     $('evSubmitBtn').addEventListener('click', () => evSubmit(false));
     $('evRunBtn').addEventListener('click', evRun);

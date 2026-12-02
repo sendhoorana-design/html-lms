@@ -401,3 +401,12 @@ A new **Events** tab for students and admins. The first event is *Bug Hunt – U
 - **Admin → Events**: main admin presses *Load "Bug Hunt – Unit 4 JavaScript"* once, then *Open to students*. *Results* lists each student (register no., class, marks); per-student **PDF** and **Download all reports (PDF)** (score list + every student's front page, question-wise evaluation and submitted code). *Reset* deletes an attempt so the student can retake. Sub-admins only see their own students.
 - **Student → Events**: pick the event, fix the code in the editor (live preview, autosave, timer), *Submit all*; the result (bugs fixed / not fixed per question) is shown instantly. Time-out auto-submits.
 - Grading is static (`server/utils/eventGrader.js`): rules on the comment-stripped code plus a compile-only syntax check. Student code is never executed on the server. Solutions/rules are never sent to students. Questions live in `server/data/bugHuntEvent.js`.
+
+## Lab Exam (one question per student)
+
+Admin → Exams → **Lab Exam** card (main admin): enter the class (default `CSE A`), duration (default 180 min) and press *Create Lab Exam for this class*. Every student gets their own exam `Lab Exam – Q<n>` with a different question from the 97-question bank (`server/data/labQuestions.js`, text in `labQuestionText.json`); re-running only adds students without one. *Download question allotment (CSV)* lists who got which question.
+
+- Marking schema (100): Aim & Procedure 20, Viva-Voce 10, Record 10 (faculty) + Program 30 and Output & Results 30 (auto, from test cases). Shown in the Instructions window, which opens automatically when the exam starts.
+- Students press **Self-evaluate** any time to see which program/output test cases pass and the auto marks (labels only, never the expected answer). Final auto-grading runs on submit.
+- Proctoring is on by default. *Enable/Disable for all* in the card switches every Lab Exam at once (applies the next time a student opens their exam).
+- PDF reports: Exams → Submission PDF reports → prefix `Lab Exam` (front page with the allotted question, schema, test cases, code). Faculty-awarded marks are not entered in the LMS; the report shows the auto part.

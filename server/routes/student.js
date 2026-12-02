@@ -10,6 +10,7 @@ const Feedback = require('../models/Feedback');
 const Challenge = require('../models/Challenge');
 const ChallengeProgress = require('../models/ChallengeProgress');
 const { studentView, checkAnswer } = require('../utils/challenges');
+const { resolveRubric, evaluate } = require('../utils/rubric');
 const { getFeedbackSettings, FEEDBACK_CATEGORIES } = require('../utils/feedbackSettings');
 const { sanitizeFiles, combineFiles, filesToArray, filesToObject } = require('../utils/combine');
 
@@ -63,10 +64,17 @@ router.use(asyncHandler(async (req, res, next) => {
   next();
 }));
 
+// Marking schema shown at the start of an exam (only exams that define a rubric with a 'lab' kind).
+function schemaOf(exam) {
+  const r = exam && exam.rubric;
+  if (!r || !Array.isArray(r.components) || !r.components.length) return null;
+  return { total: r.total_marks, components: r.components.map((c) => ({ name: c.name, max: c.max, manual: !!c.manual })) };
+}
+
 // List all exams assigned to the logged-in student
 router.get('/assignments', asyncHandler(async (req, res) => {
   const assignments = await ExamAssignment.find({ student: req.user.id })
-    .populate('exam', 'title instructions time_limit_minutes proctoring_enabled checks')
+    .populate('exam', 'title instructions time_limit_minutes proctoring_enabled checks rubric self_evaluate')
     .sort({ _id: -1 })
     .lean();
 
@@ -86,7 +94,8 @@ router.get('/assignments', asyncHandler(async (req, res) => {
         // Check labels only, so a student can preview what's expected before even starting the
         // exam (and the clock/proctoring) — never the underlying selector/text/pattern used to
         // grade, which would hand them the exact expected markup.
-        requirements: (a.exam.checks || []).map((c) => c.label)
+        requirements: (a.exam.checks || []).map((c) => c.label),
+        schema: schemaOf(a.exam)
       }))
   );
 }));
@@ -141,7 +150,9 @@ router.get('/assignments/:id', asyncHandler(async (req, res) => {
       time_limit_minutes: assignment.exam.time_limit_minutes,
       violation_limit: assignment.exam.violation_limit,
       proctoring_enabled: assignment.exam.proctoring_enabled !== false,
-      multi_file_enabled: !!assignment.exam.multi_file_enabled
+      multi_file_enabled: !!assignment.exam.multi_file_enabled,
+      self_evaluate: !!assignment.exam.self_evaluate,
+      schema: schemaOf(assignment.exam)
     },
     code: assignment.code || '',
     files: filesToObject(assignment.files),
@@ -152,6 +163,26 @@ router.get('/assignments/:id', asyncHandler(async (req, res) => {
     requirements: (assignment.exam.checks || []).map((c) => c.label),
     test_results: assignment.test_results || [],
     score: assignment.score
+  });
+}));
+
+// Self-evaluation: runs the exam's test cases on the student's current code and returns pass/fail
+// per test case plus the marks it would earn (labels only - never the expected markup/text).
+router.post('/assignments/:id/self-check', asyncHandler(async (req, res) => {
+  const assignment = await ExamAssignment.findOne({ _id: req.params.id, student: req.user.id }).populate('exam');
+  if (!assignment || !assignment.exam) return res.status(404).json({ error: 'Not found' });
+  if (!assignment.exam.self_evaluate) return res.status(403).json({ error: 'Self-evaluation is not enabled for this exam' });
+  if (assignment.status === 'locked') return res.status(423).json({ error: 'Exam is locked' });
+  const code = typeof (req.body && req.body.code) === 'string' ? req.body.code.slice(0, 300000) : (assignment.code || '');
+  const { results, score } = runChecks(code, assignment.exam.checks || []);
+  const ev = evaluate(assignment.exam, results);
+  res.json({
+    results: results.map((r) => ({ label: r.label, passed: r.passed })),
+    score,
+    components: ev.components.map((c) => ({ name: c.name, max: c.max, awarded: c.awarded, passed: c.passed, total: c.total_checks, manual: c.total_checks === 0 })),
+    auto_awarded: ev.awarded,
+    auto_max: ev.components.filter((c) => c.total_checks > 0).reduce((t, c) => t + c.max, 0),
+    total_marks: ev.max
   });
 }));
 

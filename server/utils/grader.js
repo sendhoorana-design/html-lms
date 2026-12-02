@@ -51,6 +51,13 @@ function runOneCheck(html, $, check) {
       };
     }
 
+    if (check.type === 'html_contains_ci') {
+      const needle = (check.pattern || '').toLowerCase();
+      if (!needle) return { label, type: check.type, passed: false, detail: 'No pattern configured' };
+      const passed = (html || '').toLowerCase().includes(needle);
+      return { label, type: check.type, passed, detail: passed ? 'Found in source' : 'Not found in source' };
+    }
+
     return { label, type: check.type, passed: false, detail: `Unknown check type "${check.type}"` };
   } catch (e) {
     return { label, type: check.type, passed: false, detail: `Error running check: ${e.message}` };

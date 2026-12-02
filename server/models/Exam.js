@@ -6,7 +6,7 @@ const { mongoose } = require('../db');
 //  - html_contains:   pattern
 const checkSchema = new mongoose.Schema({
   label: { type: String, required: true },
-  type: { type: String, required: true, enum: ['selector_exists', 'text_contains', 'html_contains'] },
+  type: { type: String, required: true, enum: ['selector_exists', 'text_contains', 'html_contains', 'html_contains_ci'] },
   selector: { type: String, default: '' },
   min_count: { type: Number, default: 1 },
   text: { type: String, default: '' },
@@ -33,6 +33,9 @@ const examSchema = new mongoose.Schema({
   // more) with Run + console, like an online compiler. Their files are folded into one HTML
   // document for auto-grading. Defaults to false so existing single-file exams are unchanged.
   multi_file_enabled: { type: Boolean, default: false },
+  // When true, the student sees a "Self-evaluate" button that runs the test cases on their current
+  // code and shows pass/fail plus marks (labels only). Used by the Lab Exam.
+  self_evaluate: { type: Boolean, default: false },
   // Auto-grading checks run against the student's submitted code (see server/utils/grader.js).
   // Empty array = no auto-grading for this exam, just manual review.
   checks: { type: [checkSchema], default: [] },

@@ -87,12 +87,20 @@ function studentFacts(d) {
   return { reg, topic };
 }
 
+// Lab exam: "Q12: <question text>" taken from the exam instructions.
+function ins_question(d) {
+  const t = String(d.exam.instructions || '');
+  const m = /YOUR ALLOTTED QUESTION:\s*"(Q\d+)"\s*\n+([\s\S]*?)\n\nMARKING SCHEMA/.exec(t);
+  return m ? `${m[1]}: ${m[2].trim()}` : null;
+}
+
 // ---- pages ----
 function frontPage(doc, d, ev) {
   doc.addPage();
   const W = doc.page.width - 2 * M;
   letterhead(doc, 'Higher Order Assessment – Submission Report with Evaluation');
   const { reg, topic } = studentFacts(d);
+  const lab = !!(d.exam.rubric && d.exam.rubric.kind === 'lab');
   const L = Math.round(W * 0.2); // label column width
   let y = doc.y + 4;
   const b = 'Times-Bold';
@@ -101,14 +109,14 @@ function frontPage(doc, d, ev) {
     [{ text: 'Programme:', w: L, font: b }, { text: COURSE.programme, w: W * 0.28 }, { text: 'Semester:', w: W * 0.14, font: b }, { text: COURSE.semester, w: W * 0.12 }, { text: 'AY:', w: W * 0.08, font: b }, { text: COURSE.ay, w: W - L - W * 0.62 }],
     [{ text: 'Faculty Handling:', w: L, font: b }, { text: d.faculty || COURSE.faculty, w: W - L }],
     [{ text: 'Course Code & Title:', w: L, font: b }, { text: COURSE.course, w: W - L }],
-    [{ text: 'Assessment Task:', w: L, font: b }, { text: 'Individual Contest – Digital Brochure Design (Easy)', w: W * 0.30 }, { text: 'Assessment Type:', w: W * 0.13, font: b }, { text: 'Term Work / Individual', w: W * 0.16 }, { text: 'Required Time:', w: W * 0.11, font: b }, { text: `${d.exam.time_limit_minutes || 45} Minutes`, w: W * 0.10 }],
+    [{ text: 'Assessment Task:', w: L, font: b }, { text: lab ? 'Practical End Semester Lab Exam (individual question)' : 'Individual Contest – Digital Brochure Design (Easy)', w: W * 0.30 }, { text: 'Assessment Type:', w: W * 0.13, font: b }, { text: 'Term Work / Individual', w: W * 0.16 }, { text: 'Required Time:', w: W * 0.11, font: b }, { text: `${d.exam.time_limit_minutes || 45} Minutes`, w: W * 0.10 }],
     [{ text: 'Presentation Format:', w: L, font: b }, { text: 'Proctored online submission in the HTML LMS (HTML + CSS), auto-graded', w: W - L }],
-    [{ text: 'Max Marks:', w: L, font: b }, { text: `${ev.max} Marks  (auto-graded score out of 100 converted to ${ev.max})`, w: W - L, font: b }],
+    [{ text: 'Max Marks:', w: L, font: b }, { text: lab ? `${ev.max} Marks  (test-case marks are auto-evaluated; Aim & Procedure, Viva-Voce and Record are awarded by the faculty)` : `${ev.max} Marks  (auto-graded score out of 100 converted to ${ev.max})`, w: W - L, font: b }],
     [{ text: 'Relevant Course Outcome(s):', w: L, font: b }, { text: COURSE.outcomes, w: W - L }],
     [{ text: 'Student Name & Register No.:', w: L, font: b }, { text: `${d.student.full_name}  –  ${reg}`, w: W - L, font: b }],
-    [{ text: 'Allocated Brochure Topic:', w: L, font: b }, { text: topic, w: W - L }],
+    [{ text: lab ? 'Allotted Question:' : 'Allocated Brochure Topic:', w: L, font: b }, { text: lab ? (ins_question(d) || topic) : topic, w: W - L }],
     [{ text: 'Submitted On:', w: L, font: b }, { text: fmtDate(d.submitted_at), w: W * 0.3 }, { text: 'Status:', w: W * 0.1, font: b }, { text: d.status === 'submitted' ? 'Submitted' : d.status.replace('_', ' '), w: W * 0.15 }, { text: 'Proctoring violations:', w: W * 0.17, font: b }, { text: String(d.violation_count || 0), w: W - L - W * 0.72 }],
-    [{ text: 'Marks Obtained:', w: L, font: b, fill: '#E9EEF7' }, { text: ev.graded ? `${fmt(ev.awarded)} / ${ev.max}` : 'Not graded', w: W - L, font: b, fill: '#E9EEF7' }]
+    [{ text: 'Marks Obtained:', w: L, font: b, fill: '#E9EEF7' }, { text: ev.graded ? (lab ? `${fmt(ev.awarded)} / ${ev.max}  (auto-evaluated test-case marks; faculty marks to be added)` : `${fmt(ev.awarded)} / ${ev.max}`) : 'Not graded', w: W - L, font: b, fill: '#E9EEF7' }]
   ];
   rows.forEach((r) => { y += drawRow(doc, r, y, 10); });
   return y;
@@ -131,7 +139,7 @@ function evaluationPage(doc, d, ev) {
   ev.components.forEach((c, i) => {
     y += drawRow(doc, [
       { text: String(i + 1), w: cw[0], align: 'center' }, { text: c.name, w: cw[1] },
-      { text: ev.graded ? `${c.passed} / ${c.total_checks}` : '—', w: cw[2], align: 'center' }, { text: fmt(c.max), w: cw[3], align: 'center' }, { text: ev.graded ? fmt(c.awarded) : '—', w: cw[4], align: 'center' }
+      { text: c.total_checks === 0 ? 'Faculty' : (ev.graded ? `${c.passed} / ${c.total_checks}` : '—'), w: cw[2], align: 'center' }, { text: fmt(c.max), w: cw[3], align: 'center' }, { text: c.total_checks === 0 ? '' : (ev.graded ? fmt(c.awarded) : '—'), w: cw[4], align: 'center' }
     ], y, 10);
   });
   y += drawRow(doc, [
@@ -142,7 +150,9 @@ function evaluationPage(doc, d, ev) {
   const checks = d.exam.checks || [];
   const total = checks.length;
   const pass = (d.test_results || []).filter((r) => r.passed).length;
-  const scoreTxt = ev.graded
+  const scoreTxt = (d.exam.rubric && d.exam.rubric.kind === 'lab')
+    ? `Auto-evaluated test-case marks: ${fmt(ev.awarded)} / ${ev.components.filter((c) => c.total_checks > 0).reduce((t, c) => t + c.max, 0)} (${pass} of ${total} test cases passed). Marks for Aim & Procedure, Viva-Voce and Record are entered by the faculty.`
+    : ev.graded
     ? `Auto-graded score: ${typeof d.score === 'number' ? d.score : Math.round((pass / Math.max(total, 1)) * 100)} / 100  (${pass} of ${total} test cases passed), converted to ${fmt(ev.awarded)} / ${ev.max} marks.`
     : 'This submission has not been auto-graded yet.';
   doc.font('Times-Bold').fontSize(10.5).text(scoreTxt, M, y + 8, { width: W });
