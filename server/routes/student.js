@@ -239,7 +239,7 @@ router.post('/assignments/:id/submit', asyncHandler(async (req, res) => {
 
 // Passive activity log (tab switches, window focus loss, copy/paste, fullscreen exits...). Accepted
 // whether or not the exam is proctored; it never counts as a violation.
-const ACTIVITY_TYPES = new Set(['session_start', 'session_end', 'left_tab', 'left_window', 'copy', 'paste', 'cut', 'fullscreen_exit', 'right_click', 'devtools_key', 'offline', 'online', 'resumed']);
+const ACTIVITY_TYPES = new Set(['away', 'session_start', 'session_end', 'left_tab', 'left_window', 'copy', 'paste', 'cut', 'fullscreen_exit', 'right_click', 'devtools_key', 'offline', 'online', 'resumed']);
 router.post('/assignments/:id/activity', asyncHandler(async (req, res) => {
   const a = await ExamAssignment.findOne({ _id: req.params.id, student: req.user.id }).select('_id status').lean();
   if (!a) return res.status(404).json({ error: 'Not found' });

@@ -371,6 +371,33 @@
       <div class="muted" id="labStatus" style="margin-top:8px; font-size:13px;"></div>
       <div class="muted" style="font-size:12px; margin-top:6px;">PDF reports: use "Submission PDF reports" below with the title prefix <b>Practical Exam</b>.</div>
     </div>
+    <div class="card" id="liveBoardCard" style="margin-top:14px;">
+      <div class="flex-between" style="gap:10px; flex-wrap:wrap;">
+        <h3 style="margin:0;">Live tracking</h3>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input id="liveSearch" placeholder="Search name / register no." style="width:210px;" />
+          <select id="liveStatus"><option value="">All</option><option value="working">Working now</option><option value="away">Away from exam tab</option><option value="offline">Offline (in progress)</option><option value="in_progress">In progress</option><option value="submitted">Submitted</option><option value="not_started">Not started</option><option value="locked">Locked</option></select>
+          <span class="muted" id="liveUpdated"></span>
+        </div>
+      </div>
+      <div id="liveSummary" style="margin:8px 0; font-size:13px;"></div>
+      <div style="overflow:auto;">
+      <table>
+        <thead><tr><th>Reg. No.</th><th>Name</th><th>Class</th><th>Q</th><th>Status</th><th>Time left</th><th>Test cases</th><th>Auto marks</th><th>Left tab</th><th>Copy/Paste</th><th>Violations</th><th></th></tr></thead>
+        <tbody id="liveBody"></tbody>
+      </table>
+      </div>
+    </div>
+
+    <div id="liveModal" class="modal-backdrop" style="display:none;">
+      <div class="modal" style="width:min(900px, 94vw);">
+        <div class="flex-between"><h3 style="margin:0;" id="liveModalTitle"></h3><button class="secondary" id="liveModalClose" type="button">Close</button></div>
+        <label style="margin-top:10px;">Latest saved code</label>
+        <pre id="liveModalCode" style="max-height:34vh; overflow:auto; background:var(--panel-2); padding:10px; border-radius:8px; font-size:12px; white-space:pre-wrap;"></pre>
+        <label>Activity (newest first)</label>
+        <div id="liveModalAct" style="max-height:24vh; overflow:auto; font-size:13px;"></div>
+      </div>
+    </div>
   </div>
 
   <!-- EVENTS (Bug Hunt) -->

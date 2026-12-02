@@ -1273,7 +1273,7 @@
     const secs = (t) => Math.round((Date.now() - t) / 1000);
     push('session_start', navigator.userAgent.slice(0, 120));
     on(document, 'visibilitychange', () => {
-      if (document.hidden) { act.hiddenAt = Date.now(); }
+      if (document.hidden) { act.hiddenAt = Date.now(); push('away', 'Left the exam tab'); flushActivity(true); }
       else if (act.hiddenAt) { push('left_tab', 'Switched to another tab/window', secs(act.hiddenAt)); act.hiddenAt = null; act.blurAt = null; }
     });
     on(window, 'blur', () => { if (!document.hidden && !act.blurAt) act.blurAt = Date.now(); });

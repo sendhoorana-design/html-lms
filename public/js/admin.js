@@ -95,6 +95,7 @@
     socket.on('status_change', () => { loadMonitor(); });
     wireEventsAdmin();
     wireLabExam();
+    wireLive();
     wireTracker(); // after the socket exists so live events can trigger refreshes
 
     // Admins list is needed to render student "Managed by" names and the admin dropdown, so
@@ -486,6 +487,82 @@
     loadLabStatus();
   }
 
+  // ---------------- Practical Exam live board ----------------
+  let liveRows = []; let liveSkew = 0; let liveBusy = false; let liveTimer = null;
+
+  const liveState = (r) => {
+    if (r.status === 'submitted') return 'submitted';
+    if (r.status === 'locked') return 'locked';
+    if (r.status === 'not_started') return 'not_started';
+    return r.away ? 'away' : (r.online ? 'working' : 'offline');
+  };
+  const liveBadge = {
+    submitted: '<span style="color:var(--accent-2)">Submitted</span>', locked: '<span style="color:var(--danger)">Locked</span>',
+    not_started: '<span class="muted">Not started</span>', away: '<b style="color:#e0a100">Away from tab</b>',
+    working: '<span style="color:var(--accent-2)">Working</span>', offline: '<span class="muted">Offline</span>'
+  };
+  const mmss2 = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
+
+  async function loadLive() {
+    if (liveBusy || !$('liveBody')) return;
+    liveBusy = true;
+    try {
+      const d = await api('/api/labexam/live');
+      liveRows = d.rows; liveSkew = new Date(d.server_time).getTime() - Date.now();
+      renderLive();
+      $('liveUpdated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    } catch (e) { $('liveUpdated').textContent = 'Could not refresh: ' + e.message; }
+    liveBusy = false;
+  }
+
+  function renderLive() {
+    const c = { total: liveRows.length, working: 0, away: 0, offline: 0, submitted: 0, not_started: 0, locked: 0 };
+    liveRows.forEach((r) => { c[liveState(r)] += 1; });
+    $('liveSummary').innerHTML = `<b>${c.total}</b> students · <b style="color:var(--accent-2)">${c.working}</b> working · <b style="color:#e0a100">${c.away}</b> away from tab · <b>${c.offline}</b> offline · <b>${c.submitted}</b> submitted · <b>${c.not_started}</b> not started${c.locked ? ` · <b style="color:var(--danger)">${c.locked}</b> locked` : ''}`;
+    const f = $('liveStatus').value; const q = $('liveSearch').value.trim().toLowerCase();
+    const body = $('liveBody');
+    body.innerHTML = '';
+    liveRows.filter((r) => {
+      const st = liveState(r);
+      const okStatus = !f || f === st || (f === 'in_progress' && ['working', 'away', 'offline'].includes(st));
+      return okStatus && (!q || (r.full_name || '').toLowerCase().includes(q) || String(r.reg_no || '').toLowerCase().includes(q));
+    }).forEach((r) => {
+      const tr = document.createElement('tr');
+      const left = r.ends_at ? Math.max(0, Math.round((new Date(r.ends_at).getTime() - (Date.now() + liveSkew)) / 1000)) : null;
+      tr.innerHTML = `<td>${escapeHtml(r.reg_no)}</td><td>${escapeHtml(r.full_name)}</td><td>${escapeHtml((r.section || '').replace(/^CSE\s*/i, ''))}</td>
+        <td>${r.q ? 'Q' + r.q : ''}</td><td>${liveBadge[liveState(r)]}${r.away && r.away_since ? ` <span class="muted">(${mmss2(Math.max(0, Math.round((Date.now() + liveSkew - new Date(r.away_since).getTime()) / 1000)))})</span>` : ''}${r.proctoring ? '' : ' <span class="muted" title="Proctoring off">·np</span>'}</td>
+        <td>${left == null ? '' : `${Math.floor(left / 3600)}h ${String(Math.floor((left % 3600) / 60)).padStart(2, '0')}m`}</td>
+        <td>${r.passed == null ? '' : `${r.passed} / ${r.total}`}</td><td>${r.auto == null ? '' : `${r.auto} / ${r.auto_max}`}</td>
+        <td>${r.left ? `${r.left}× (${mmss2(r.away_s)})` : '0'}</td><td>${r.copy} / ${r.paste}</td><td>${r.violations}</td><td></td>`;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary'; b.textContent = 'Code & activity';
+      b.addEventListener('click', () => openLiveDetail(r));
+      tr.lastElementChild.appendChild(b);
+      body.appendChild(tr);
+    });
+  }
+
+  async function openLiveDetail(r) {
+    $('liveModal').style.display = 'flex';
+    $('liveModalTitle').textContent = `${r.full_name} (${r.reg_no}) – Q${r.q || ''}`;
+    $('liveModalCode').textContent = 'Loading…'; $('liveModalAct').textContent = '';
+    try {
+      const d = await api('/api/labexam/live/' + r.assignment_id);
+      $('liveModalCode').textContent = d.code || '(no code saved yet)';
+      const L = { session_start: 'Opened exam', session_end: 'Left exam screen', left_tab: 'Switched to another tab/window', left_window: 'Window lost focus', copy: 'Copy', cut: 'Cut', paste: 'Paste', fullscreen_exit: 'Exited fullscreen', right_click: 'Right-click', devtools_key: 'Dev-tools shortcut', offline: 'Internet lost', online: 'Internet restored' };
+      $('liveModalAct').innerHTML = d.activity.length ? d.activity.map((x) => `<div>${new Date(x.at).toLocaleTimeString()} – <b>${escapeHtml(L[x.type] || x.type)}</b>${x.duration_s ? ` (${mmss2(x.duration_s)})` : ''} <span class="muted">${escapeHtml(x.detail || '')}</span></div>`).join('') : '<span class="muted">No activity recorded yet.</span>';
+    } catch (e) { $('liveModalCode').textContent = e.message; }
+  }
+
+  function wireLive() {
+    if (!$('liveBody')) return;
+    $('liveModalClose').addEventListener('click', () => { $('liveModal').style.display = 'none'; });
+    $('liveStatus').addEventListener('change', renderLive);
+    $('liveSearch').addEventListener('input', renderLive);
+    if (socket) ['heartbeat', 'status_change', 'violation'].forEach((ev) => socket.on(ev, () => { if ($('tab-practical').style.display !== 'none') { clearTimeout(liveTimer); liveTimer = setTimeout(loadLive, 1500); } }));
+    setInterval(() => { if ($('tab-practical').style.display !== 'none' && document.visibilityState === 'visible') loadLive(); }, 6000);
+    setInterval(() => { if ($('tab-practical').style.display !== 'none' && liveRows.length) renderLive(); }, 1000);
+  }
+
   // ---------------- Events (Bug Hunt) ----------------
   let evAdminCurrent = null;
 
@@ -686,7 +763,7 @@
     if (tab === 'presentations') loadPresentations();
     if (tab === 'tracker') loadTracker();
     if (tab === 'events') loadEventsAdmin();
-    if (tab === 'practical' && $('labStatus')) loadLabStatus();
+    if (tab === 'practical' && $('labStatus')) { loadLabStatus(); loadLive(); }
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab-panel').forEach((p) => p.style.display = (p.id === `tab-${tab}` ? 'block' : 'none'));
   }

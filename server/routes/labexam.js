@@ -6,6 +6,10 @@ const Exam = require('../models/Exam');
 const ExamAssignment = require('../models/ExamAssignment');
 const { authRequired, requireRole, requireSuperAdmin } = require('../middleware/auth');
 const asyncHandler = require('../utils/asyncHandler');
+const Violation = require('../models/Violation');
+const AssignmentActivity = require('../models/AssignmentActivity');
+const { runChecks } = require('../utils/grader');
+const { evaluate } = require('../utils/rubric');
 const { TITLE_PREFIX, questions, questionOrder, examDoc } = require('../utils/labExam');
 
 const router = express.Router();
@@ -82,6 +86,72 @@ router.put('/proctoring', requireSuperAdmin, asyncHandler(async (req, res) => {
   const enabled = !!(req.body && req.body.enabled);
   const r = await Exam.updateMany({ title: titleRe }, { $set: { proctoring_enabled: enabled } });
   res.json({ ok: true, enabled, updated: r.modifiedCount != null ? r.modifiedCount : r.nModified });
+}));
+
+// Live board: one row per practical-exam student with presence, time left, live test-case results
+// (run on the autosaved code), proctoring violations and the passive activity summary.
+router.get('/live', asyncHandler(async (req, res) => {
+  const me = await User.findById(req.user.id).select('is_super_admin').lean();
+  const isSuper = !!(me && me.is_super_admin);
+  const exams = await Exam.find({ title: titleRe }).select('title time_limit_minutes checks rubric proctoring_enabled').lean();
+  const exMap = new Map(exams.map((e) => [e._id.toString(), e]));
+  let asg = await ExamAssignment.find({ exam: { $in: exams.map((e) => e._id) } })
+    .select('exam student status started_at submitted_at last_seen_at code score')
+    .populate('student', 'username full_name section register_no managing_admin').lean();
+  asg = asg.filter((a) => a.student && (isSuper || (a.student.managing_admin && a.student.managing_admin.toString() === req.user.id)));
+  const ids = asg.map((a) => a._id);
+  const vio = await Violation.aggregate([{ $match: { assignment: { $in: ids } } }, { $group: { _id: '$assignment', n: { $sum: 1 } } }]);
+  const vmap = new Map(vio.map((v) => [v._id.toString(), v.n]));
+  const actAgg = await AssignmentActivity.aggregate([
+    { $match: { assignment: { $in: ids } } },
+    { $group: {
+      _id: '$assignment',
+      left: { $sum: { $cond: [{ $in: ['$type', ['left_tab', 'left_window']] }, 1, 0] } },
+      away_s: { $sum: { $cond: [{ $in: ['$type', ['left_tab', 'left_window']] }, '$duration_s', 0] } },
+      paste: { $sum: { $cond: [{ $eq: ['$type', 'paste'] }, 1, 0] } },
+      copy: { $sum: { $cond: [{ $in: ['$type', ['copy', 'cut']] }, 1, 0] } },
+      last_away: { $max: { $cond: [{ $eq: ['$type', 'away'] }, '$at', null] } },
+      last_back: { $max: { $cond: [{ $in: ['$type', ['left_tab', 'left_window', 'resumed']] }, '$at', null] } }
+    } }
+  ]);
+  const amap = new Map(actAgg.map((x) => [x._id.toString(), x]));
+  const now = Date.now();
+  const rows = asg.map((a) => {
+    const ex = exMap.get(a.exam.toString()) || {};
+    const limit = ex.time_limit_minutes || 0;
+    const ends_at = a.status === 'in_progress' && a.started_at && limit ? new Date(new Date(a.started_at).getTime() + limit * 60000).toISOString() : null;
+    let passed = null; let total = (ex.checks || []).length; let auto = null; let auto_max = null;
+    if (a.status !== 'not_started' && total) {
+      const r = runChecks(a.code || '', ex.checks);
+      passed = r.results.filter((x) => x.passed).length;
+      const e = evaluate(ex, r.results);
+      auto = e.awarded; auto_max = e.components.filter((c) => c.total_checks > 0).reduce((t, c) => t + c.max, 0);
+    }
+    const ac = amap.get(a._id.toString()) || {};
+    const lastSeen = a.last_seen_at ? new Date(a.last_seen_at).getTime() : 0;
+    const online = a.status === 'in_progress' && now - lastSeen < 90000;
+    const away = online && ac.last_away && (!ac.last_back || new Date(ac.last_away) > new Date(ac.last_back));
+    const n = qNumber(ex.title);
+    return {
+      assignment_id: a._id, reg_no: a.student.register_no || a.student.username, full_name: a.student.full_name, section: a.student.section || '',
+      q: n, status: a.status, online, away: !!away, away_since: away ? ac.last_away : null, ends_at, last_seen_at: a.last_seen_at,
+      passed, total, auto, auto_max, violations: vmap.get(a._id.toString()) || 0,
+      left: ac.left || 0, away_s: ac.away_s || 0, paste: ac.paste || 0, copy: ac.copy || 0,
+      proctoring: ex.proctoring_enabled !== false, submitted_at: a.submitted_at
+    };
+  }).sort((x, y) => String(x.reg_no).localeCompare(String(y.reg_no)));
+  res.json({ server_time: new Date().toISOString(), rows });
+}));
+
+// Code + activity of one student (for the live board's detail window).
+router.get('/live/:id', asyncHandler(async (req, res) => {
+  const me = await User.findById(req.user.id).select('is_super_admin').lean();
+  const a = await ExamAssignment.findById(req.params.id).select('exam student status code').populate('student', 'full_name register_no username managing_admin').lean();
+  if (!a || !a.student) return res.status(404).json({ error: 'Not found' });
+  if (!(me && me.is_super_admin) && !(a.student.managing_admin && a.student.managing_admin.toString() === req.user.id)) return res.status(403).json({ error: 'This student is not assigned to you' });
+  const act = await AssignmentActivity.find({ assignment: a._id, type: { $ne: 'away' } }).sort({ at: -1 }).limit(200).lean();
+  res.json({ name: a.student.full_name, reg_no: a.student.register_no || a.student.username, status: a.status, code: a.code || '',
+    activity: act.map((x) => ({ type: x.type, detail: x.detail, duration_s: x.duration_s, at: x.at })) });
 }));
 
 router.get('/allotment.csv', asyncHandler(async (req, res) => {

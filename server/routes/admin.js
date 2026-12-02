@@ -917,7 +917,7 @@ const facultyFor = (map, student) => (student && student.managing_admin && map.g
 
 // Passive activity log (tab switches etc.) per assignment, for the PDF reports.
 async function activityFor(ids) {
-  const rows = await AssignmentActivity.find({ assignment: { $in: ids } }).sort({ at: 1 }).lean();
+  const rows = await AssignmentActivity.find({ assignment: { $in: ids }, type: { $ne: 'away' } }).sort({ at: 1 }).lean();
   const m = new Map();
   rows.forEach((r) => {
     const k = r.assignment.toString();
