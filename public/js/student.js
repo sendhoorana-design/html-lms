@@ -362,6 +362,8 @@
     }
   }
 
+  const PRACTICAL_RE = /^(Practical|Lab) Exam/i;
+
   async function showAssignmentList() {
     clearTimeout(saveTimer);
     clearTimeout(previewTimer);
@@ -379,9 +381,13 @@
     loadChallenges();
     const assignments = await api('/api/student/assignments');
     lastAssignments = assignments;
-    const tbody = document.querySelector('#assignmentsTable tbody');
-    tbody.innerHTML = '';
+    const tbodyExam = document.querySelector('#assignmentsTable tbody');
+    const tbodyPrac = document.querySelector('#practicalTable tbody');
+    tbodyExam.innerHTML = '';
+    tbodyPrac.innerHTML = '';
+    $('practicalEmpty').style.display = assignments.some((x) => PRACTICAL_RE.test(x.title)) ? 'none' : 'block';
     for (const a of assignments) {
+      const tbody = PRACTICAL_RE.test(a.title) ? tbodyPrac : tbodyExam;
       const tr = document.createElement('tr');
       const isReadOnly = a.status === 'locked' || a.status === 'submitted';
       tr.innerHTML = `
@@ -397,11 +403,13 @@
       `;
       tbody.appendChild(tr);
     }
-    tbody.querySelectorAll('.openBtn').forEach((btn) => {
-      btn.addEventListener('click', () => openAssignment(btn.dataset.id));
-    });
-    tbody.querySelectorAll('.detailsBtn').forEach((btn) => {
-      btn.addEventListener('click', () => showAssignmentPreview(btn.dataset.id));
+    [tbodyExam, tbodyPrac].forEach((tb) => {
+      tb.querySelectorAll('.openBtn').forEach((btn) => {
+        btn.addEventListener('click', () => openAssignment(btn.dataset.id));
+      });
+      tb.querySelectorAll('.detailsBtn').forEach((btn) => {
+        btn.addEventListener('click', () => showAssignmentPreview(btn.dataset.id));
+      });
     });
   }
 
@@ -1389,16 +1397,14 @@
   let chPlayerState = null;   // type-specific selection state
 
   function showTab(which) {
-    const challenges = which === 'challenges';
-    const events = which === 'events';
-    $('examsPane').style.display = (challenges || events) ? 'none' : 'block';
-    $('challengesPane').style.display = challenges ? 'block' : 'none';
-    $('eventsPane').style.display = events ? 'block' : 'none';
-    $('tabExamsBtn').classList.toggle('active', !challenges && !events);
-    $('tabChallengesBtn').classList.toggle('active', challenges);
-    $('tabEventsBtn').classList.toggle('active', events);
-    if (challenges) loadChallenges();
-    if (events) loadEvents();
+    const panes = { exams: 'examsPane', practical: 'practicalPane', challenges: 'challengesPane', events: 'eventsPane' };
+    const btns = { exams: 'tabExamsBtn', practical: 'tabPracticalBtn', challenges: 'tabChallengesBtn', events: 'tabEventsBtn' };
+    Object.keys(panes).forEach((k) => {
+      $(panes[k]).style.display = k === which ? 'block' : 'none';
+      $(btns[k]).classList.toggle('active', k === which);
+    });
+    if (which === 'challenges') loadChallenges();
+    if (which === 'events') loadEvents();
   }
 
   // ---------------- Events (Bug Hunt) ----------------
@@ -1553,6 +1559,7 @@
 
   function wireEvents() {
     $('tabEventsBtn').addEventListener('click', () => showTab('events'));
+    $('tabPracticalBtn').addEventListener('click', () => showTab('practical'));
     $('selfEvalBtn').addEventListener('click', selfEvaluate);
     $('evExitBtn').addEventListener('click', evClose);
     $('evSubmitBtn').addEventListener('click', () => evSubmit(false));

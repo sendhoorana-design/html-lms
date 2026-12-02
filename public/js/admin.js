@@ -686,6 +686,7 @@
     if (tab === 'presentations') loadPresentations();
     if (tab === 'tracker') loadTracker();
     if (tab === 'events') loadEventsAdmin();
+    if (tab === 'practical' && $('labStatus')) loadLabStatus();
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab-panel').forEach((p) => p.style.display = (p.id === `tab-${tab}` ? 'block' : 'none'));
   }

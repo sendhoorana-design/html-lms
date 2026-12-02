@@ -32,6 +32,7 @@
   <button class="tab-btn" data-tab="tracker">Assignment Tracker</button>
   <button class="tab-btn" data-tab="challenges">Challenges</button>
   <button class="tab-btn" data-tab="presentations">Presentations</button>
+  <button class="tab-btn" data-tab="practical">Practical Exam</button>
   <button class="tab-btn" data-tab="events">Events</button>
   <button class="tab-btn" data-tab="feedback">Feedback</button>
   <button class="tab-btn" data-tab="admins" id="adminsTabBtn" style="display:none;">Admin Requests</button>
@@ -189,32 +190,7 @@
           Each check runs automatically when a student submits. Score = % of checks passed.
         </p>
 
-        <div class="card" id="labExamCard" style="margin-bottom:14px;">
-      <h3 style="margin-top:0;">Practical Exam (one question per student)</h3>
-      <p class="muted" style="margin-top:0; font-size:13px;">Allots a different question from the 97-question bank to every student of a class and creates their exam: marking schema shown at the start, test cases with a <b>Self-evaluate</b> button, auto-grading on submit, proctoring on. Running it again only adds students who don't have an exam yet.</p>
-      <div id="labSuper" style="display:none;">
-        <div style="display:flex; gap:10px; align-items:end; flex-wrap:wrap;">
-          <div><label>Class / section</label><input id="labSection" value="CSE A" style="width:140px;" /></div>
-          <div><label>Duration (minutes)</label><input id="labMinutes" type="number" value="180" style="width:110px;" /></div>
-          <label style="margin:0; font-size:13px;"><input type="checkbox" id="labProctor" checked /> Enable proctoring</label>
-          <button id="labCreateBtn" type="button">Create Practical Exam for this class</button>
-        </div>
-        <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-          <b>Proctoring for ALL practical exams:</b>
-          <button class="secondary" id="labProctorOn" type="button">Enable for all</button>
-          <button class="secondary" id="labProctorOff" type="button">Disable for all</button>
-        </div>
-      </div>
-      <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-        <button class="secondary" id="labAllotBtn" type="button">Download question allotment (CSV)</button>
-        <button class="secondary" id="labRefreshBtn" type="button">Refresh status</button>
-        <span class="muted" id="labMsg"></span>
-      </div>
-      <div class="muted" id="labStatus" style="margin-top:8px; font-size:13px;"></div>
-      <div class="muted" style="font-size:12px; margin-top:6px;">PDF reports: use "Submission PDF reports" below with the title prefix <b>Practical Exam</b>.</div>
-    </div>
-
-    <div class="card" style="padding:14px; margin-top:4px;">
+        <div class="card" style="padding:14px; margin-top:4px;">
           <label style="margin:0 0 4px;">Bulk add <span class="muted">(paste multiple checks at once)</span></label>
           <p class="muted" style="margin-top:0; font-size:12px;">
             One check per line: <code>type|label|value|extra</code> &mdash; type is
@@ -366,6 +342,35 @@
       <thead><tr><th>S.No</th><th>Register Number</th><th>Student Name</th><th>Class</th><th>Status</th><th>Score /100</th><th>Marks /40</th><th>Violations</th><th>Time left</th><th></th></tr></thead>
       <tbody id="trkBody"></tbody>
     </table>
+  </div>
+
+  <!-- PRACTICAL EXAM -->
+  <div id="tab-practical" class="tab-panel" style="display:none;">
+    <h2 style="margin-top:0;">Practical Exam</h2>
+    <div class="card" id="labExamCard" >
+      <h3 style="margin-top:0;">Practical Exam (one question per student)</h3>
+      <p class="muted" style="margin-top:0; font-size:13px;">Allots a different question from the 97-question bank to every student of a class and creates their exam: marking schema shown at the start, test cases with a <b>Self-evaluate</b> button, auto-grading on submit, proctoring on. Running it again only adds students who don't have an exam yet.</p>
+      <div id="labSuper" style="display:none;">
+        <div style="display:flex; gap:10px; align-items:end; flex-wrap:wrap;">
+          <div><label>Class / section</label><input id="labSection" value="CSE A" style="width:140px;" /></div>
+          <div><label>Duration (minutes)</label><input id="labMinutes" type="number" value="180" style="width:110px;" /></div>
+          <label style="margin:0; font-size:13px;"><input type="checkbox" id="labProctor" checked /> Enable proctoring</label>
+          <button id="labCreateBtn" type="button">Create Practical Exam for this class</button>
+        </div>
+        <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <b>Proctoring for ALL practical exams:</b>
+          <button class="secondary" id="labProctorOn" type="button">Enable for all</button>
+          <button class="secondary" id="labProctorOff" type="button">Disable for all</button>
+        </div>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <button class="secondary" id="labAllotBtn" type="button">Download question allotment (CSV)</button>
+        <button class="secondary" id="labRefreshBtn" type="button">Refresh status</button>
+        <span class="muted" id="labMsg"></span>
+      </div>
+      <div class="muted" id="labStatus" style="margin-top:8px; font-size:13px;"></div>
+      <div class="muted" style="font-size:12px; margin-top:6px;">PDF reports: use "Submission PDF reports" below with the title prefix <b>Practical Exam</b>.</div>
+    </div>
   </div>
 
   <!-- EVENTS (Bug Hunt) -->

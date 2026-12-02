@@ -404,7 +404,7 @@ A new **Events** tab for students and admins. The first event is *Bug Hunt – U
 
 ## Lab Exam (one question per student)
 
-Admin → Exams → **Lab Exam** card (main admin): enter the class (default `CSE A`), duration (default 180 min) and press *Create Lab Exam for this class*. Every student gets their own exam `Lab Exam – Q<n>` with a different question from the 97-question bank (`server/data/labQuestions.js`, text in `labQuestionText.json`); re-running only adds students without one. *Download question allotment (CSV)* lists who got which question.
+Admin → **Practical Exam** tab (main admin): enter the class (default `CSE A`), duration (default 180 min) and press *Create Lab Exam for this class*. Every student gets their own exam `Lab Exam – Q<n>` with a different question from the 97-question bank (`server/data/labQuestions.js`, text in `labQuestionText.json`); re-running only adds students without one. *Download question allotment (CSV)* lists who got which question.
 
 - Marking schema (100): Aim & Procedure 20, Viva-Voce 10, Record 10 (faculty) + Program 30 and Output & Results 30 (auto, from test cases). Shown in the Instructions window, which opens automatically when the exam starts.
 - Students press **Self-evaluate** any time to see which program/output test cases pass and the auto marks (labels only, never the expected answer). Final auto-grading runs on submit.

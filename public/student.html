@@ -160,6 +160,7 @@
     <div class="st-tabs">
       <button class="st-tab active" id="tabExamsBtn" type="button">Exams</button>
       <button class="st-tab" id="tabChallengesBtn" type="button">Challenges</button>
+      <button class="st-tab" id="tabPracticalBtn" type="button">Practical Exam</button>
       <button class="st-tab" id="tabEventsBtn" type="button">Events</button>
       <div class="pts-chip" id="ptsChip" style="display:none;"><span id="ptsChipValue">0</span> pts <small id="ptsChipRank"></small></div>
     </div>
@@ -170,6 +171,16 @@
         <thead><tr><th>Exam</th><th>Status</th><th>Time limit</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
+    </div>
+
+    <div id="practicalPane" style="display:none;">
+      <h2 style="margin-bottom:4px;">Practical Exam</h2>
+      <div class="muted" style="font-size:13px;">Your allotted practical question. Press Details to read the question, marking schema and test cases before you start.</div>
+      <table id="practicalTable" style="margin-top:12px;">
+        <thead><tr><th>Exam</th><th>Status</th><th>Time limit</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="muted" id="practicalEmpty" style="display:none; margin-top:10px;">No practical exam has been allotted to you yet.</div>
     </div>
 
     <div id="eventsPane" style="display:none;">
