@@ -410,3 +410,9 @@ Admin → Exams → **Lab Exam** card (main admin): enter the class (default `CS
 - Students press **Self-evaluate** any time to see which program/output test cases pass and the auto marks (labels only, never the expected answer). Final auto-grading runs on submit.
 - Proctoring is on by default. *Enable/Disable for all* in the card switches every Lab Exam at once (applies the next time a student opens their exam).
 - PDF reports: Exams → Submission PDF reports → prefix `Lab Exam` (front page with the allotted question, schema, test cases, code). Faculty-awarded marks are not entered in the LMS; the report shows the auto part.
+
+## Practical Exam & activity log (update)
+
+The Lab Exam is now called **Practical Exam** (`Practical Exam – Q<n>`; older "Lab Exam" titles are still recognised by the proctoring switch and reports). The Instructions window shown at the start lists the marking schema **and the program/output test cases**.
+
+**Activity log** (all exams, always on, even with proctoring off): the student's browser silently records leaving the exam tab/window (with how long), window focus loss, copy/cut/paste, fullscreen exits, dev-tools shortcuts and connection loss. It never warns or locks; it appears as the *Activity Log* section of every PDF report (and as JSON at `GET /api/admin/assignments/:id/activity`). Browsers do not let a web page see *which website* was opened in another tab - only that and for how long the student left.

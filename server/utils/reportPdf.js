@@ -272,6 +272,48 @@ function codePages(doc, d) {
   });
 }
 
+// ---- Activity log (always recorded, even when proctoring is off) ----
+const ACT_LABEL = {
+  session_start: 'Opened exam', session_end: 'Left exam screen', left_tab: 'Switched to another tab/window', left_window: 'Exam window lost focus',
+  copy: 'Copy', cut: 'Cut', paste: 'Paste', fullscreen_exit: 'Exited fullscreen', right_click: 'Right-click', devtools_key: 'Dev-tools shortcut',
+  offline: 'Internet lost', online: 'Internet restored', resumed: 'Resumed'
+};
+const mmss = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)} min ${sec % 60} s` : `${sec} s`);
+const timeOf = (d) => { const x = new Date(d); const p = (n) => String(n).padStart(2, '0'); return `${p(x.getDate())}/${p(x.getMonth() + 1)} ${p(x.getHours())}:${p(x.getMinutes())}:${p(x.getSeconds())}`; };
+
+function activityPages(doc, d) {
+  const b = 'Times-Bold';
+  const W = doc.page.width - 2 * M;
+  const ev = d.activity || [];
+  doc.addPage();
+  letterhead(doc, 'Activity Log (tab / window / clipboard activity)');
+  doc.font('Times-Roman').fontSize(10).fillColor('#000').text(`${d.student.full_name}  |  ${d.exam.title}`, M, doc.y, { width: W });
+  let y = doc.y + 6;
+  const away = ev.filter((e) => e.type === 'left_tab' || e.type === 'left_window');
+  const count = (t) => ev.filter((e) => e.type === t).length;
+  const total = away.reduce((t, e) => t + (e.duration_s || 0), 0);
+  const summary = `Left the exam tab/window ${away.length} time(s), ${mmss(total)} in total  |  Copy ${count('copy')}, Cut ${count('cut')}, Paste ${count('paste')}  |  Fullscreen exits ${count('fullscreen_exit')}  |  Dev-tools shortcuts ${count('devtools_key')}  |  Offline ${count('offline')}`;
+  doc.font(b).fontSize(10).text(summary, M, y, { width: W });
+  y = doc.y + 4;
+  doc.font('Times-Italic').fontSize(8.5).fillColor('#444').text('Recorded in the browser whether or not proctoring was enabled. A web page cannot see which website was opened in another tab; only that the student left the exam, when, and for how long.', M, y, { width: W });
+  y = doc.y + 8;
+  const cw = [W * 0.16, W * 0.26, W * 0.46, W * 0.12];
+  const head = () => { y += drawRow(doc, [
+    { text: 'Time', w: cw[0], font: b, fill: '#D9E2F3' }, { text: 'Activity', w: cw[1], font: b, fill: '#D9E2F3' },
+    { text: 'Detail', w: cw[2], font: b, fill: '#D9E2F3' }, { text: 'Duration', w: cw[3], font: b, align: 'center', fill: '#D9E2F3' }], y, 9, 16); };
+  if (!ev.length) { doc.font('Times-Italic').fontSize(10).fillColor('#555').text('No activity was recorded for this attempt.', M, y); return; }
+  head();
+  const shown = ev.slice(0, 400);
+  shown.forEach((e) => {
+    const cells = [
+      { text: timeOf(e.at), w: cw[0] }, { text: ACT_LABEL[e.type] || e.type, w: cw[1], font: (e.type === 'left_tab' || e.type === 'left_window' || e.type === 'paste') ? b : undefined },
+      { text: e.detail || '', w: cw[2] }, { text: e.duration_s ? mmss(e.duration_s) : '', w: cw[3], align: 'center' }];
+    if (y + rowHeight(doc, cells, 9, 16) > doc.page.height - M - 14) { doc.addPage(); letterhead(doc, 'Activity Log (contd.)'); y = doc.y + 4; head(); }
+    y += drawRow(doc, cells, y, 9, 16);
+  });
+  if (ev.length > shown.length) doc.font('Times-Italic').fontSize(9).fillColor('#555').text(`… ${ev.length - shown.length} more events not shown.`, M, y + 6);
+}
+
 // d = { student:{full_name,username}, exam:{title,instructions,checks,time_limit_minutes,rubric},
 //       status, started_at, submitted_at, violation_count, score, test_results, files:[{name,content}], code }
 function addReport(doc, d) {
@@ -284,6 +326,7 @@ function addReport(doc, d) {
     doc.font('Times-Italic').fontSize(11).fillColor('#555').text('Output screenshot could not be embedded for this submission.', M, doc.y + 6);
   }
   codePages(doc, d);
+  if (Array.isArray(d.activity)) activityPages(doc, d);
 }
 
 

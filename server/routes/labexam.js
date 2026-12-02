@@ -11,7 +11,7 @@ const { TITLE_PREFIX, questions, questionOrder, examDoc } = require('../utils/la
 const router = express.Router();
 router.use(authRequired, requireRole('admin'));
 
-const titleRe = new RegExp(`^${TITLE_PREFIX}`);
+const titleRe = new RegExp(`^(${TITLE_PREFIX}|Lab Exam)`); // 'Lab Exam' = older name
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const csvCell = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
 const qNumber = (title) => { const m = /Q(\d+)/.exec(title || ''); return m ? parseInt(m[1], 10) : null; };
@@ -96,7 +96,7 @@ router.get('/allotment.csv', asyncHandler(async (req, res) => {
   const lines = [head.map(csvCell).join(',')];
   visible.forEach((r, i) => lines.push([i + 1, r.reg_no, r.full_name, r.section, `Q${r.q}`, r.question].map(csvCell).join(',')));
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="Lab_Exam_Question_Allotment.csv"');
+  res.setHeader('Content-Disposition', 'attachment; filename="Practical_Exam_Question_Allotment.csv"');
   res.send('﻿' + lines.join('\r\n'));
 }));
 

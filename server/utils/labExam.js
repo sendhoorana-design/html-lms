@@ -1,7 +1,7 @@
 // Builds one Lab Exam per student from the question bank (data/labQuestions.js).
 const { questions } = require('../data/labQuestions');
 
-const TITLE_PREFIX = 'Lab Exam';
+const TITLE_PREFIX = 'Practical Exam';
 const COMPONENTS = [
   { name: 'Aim & Procedure', max: 20, manual: true },
   { name: 'Program (source-code test cases)', max: 30, key: 'program' },
@@ -49,6 +49,11 @@ function schemaText() {
   return COMPONENTS.map((c) => `  • ${c.name}: ${c.max} marks${c.manual ? ' (awarded by your faculty)' : ' (auto-evaluated from the test cases)'}`).join('\n') + '\n  Total: 100 marks';
 }
 
+function testCaseText(q) {
+  const list = (arr) => arr.map((c, i) => `    ${i + 1}. ${c.label}`).join('\n');
+  return `  Program test cases (source code):\n${list(q.program)}\n  Output test cases (rendered page):\n${list(q.output)}`;
+}
+
 function starterFor(q) {
   return `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>Question ${q.n}</title>\n</head>\n<body>\n  <!-- Question ${q.n}: write your program here -->\n</body>\n</html>`;
 }
@@ -59,7 +64,8 @@ function examDoc(q, { time_limit_minutes = 180, proctoring_enabled = true, creat
     instructions:
       `YOUR ALLOTTED QUESTION: "Q${q.n}"\n\n${q.text}\n\n` +
       `MARKING SCHEMA (100 marks)\n${schemaText()}\n\n` +
-      `Test cases: use the "Self-evaluate" button any time to see which program and output test cases your current code passes. ` +
+      `TEST CASES (evaluated on submit)\n${testCaseText(q)}\n\n` +
+      `Use the "Self-evaluate" button any time to see which program and output test cases your current code passes. ` +
       `Your final result is evaluated automatically when you submit. Write HTML, CSS and JavaScript in the editor tabs; use Run to see the output.`,
     starter_code: starterFor(q),
     time_limit_minutes,

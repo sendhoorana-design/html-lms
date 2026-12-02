@@ -11,6 +11,7 @@ const Challenge = require('../models/Challenge');
 const ChallengeProgress = require('../models/ChallengeProgress');
 const { studentView, checkAnswer } = require('../utils/challenges');
 const { resolveRubric, evaluate } = require('../utils/rubric');
+const AssignmentActivity = require('../models/AssignmentActivity');
 const { getFeedbackSettings, FEEDBACK_CATEGORIES } = require('../utils/feedbackSettings');
 const { sanitizeFiles, combineFiles, filesToArray, filesToObject } = require('../utils/combine');
 
@@ -234,6 +235,28 @@ router.post('/assignments/:id/submit', asyncHandler(async (req, res) => {
 
   await assignment.save();
   res.json({ ok: true, test_results: assignment.test_results, score: assignment.score });
+}));
+
+// Passive activity log (tab switches, window focus loss, copy/paste, fullscreen exits...). Accepted
+// whether or not the exam is proctored; it never counts as a violation.
+const ACTIVITY_TYPES = new Set(['session_start', 'session_end', 'left_tab', 'left_window', 'copy', 'paste', 'cut', 'fullscreen_exit', 'right_click', 'devtools_key', 'offline', 'online', 'resumed']);
+router.post('/assignments/:id/activity', asyncHandler(async (req, res) => {
+  const a = await ExamAssignment.findOne({ _id: req.params.id, student: req.user.id }).select('_id status').lean();
+  if (!a) return res.status(404).json({ error: 'Not found' });
+  const list = Array.isArray(req.body && req.body.events) ? req.body.events.slice(0, 100) : [];
+  const docs = list.filter((e) => e && ACTIVITY_TYPES.has(e.type)).map((e) => {
+    const t = new Date(e.at);
+    return {
+      assignment: a._id, type: e.type, detail: String(e.detail || '').slice(0, 200),
+      duration_s: Math.max(0, Math.min(86400, Math.round(Number(e.duration_s) || 0))),
+      at: isNaN(t.getTime()) || Math.abs(t.getTime() - Date.now()) > 86400000 ? new Date() : t
+    };
+  });
+  if (docs.length) {
+    const have = await AssignmentActivity.countDocuments({ assignment: a._id });
+    if (have < 3000) await AssignmentActivity.insertMany(docs);
+  }
+  res.json({ ok: true, saved: docs.length });
 }));
 
 // Heartbeat (keeps last_seen_at fresh for the live monitor, called periodically)

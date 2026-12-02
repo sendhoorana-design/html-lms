@@ -453,8 +453,8 @@
     try {
       const st = await api('/api/labexam/status');
       $('labStatus').textContent = st.exam_count
-        ? `${st.exam_count} lab exams · proctoring on: ${st.proctoring_on}, off: ${st.proctoring_off} · submitted ${st.submitted}, in progress ${st.in_progress}, not started ${st.not_started} (bank: ${st.bank_size} questions)`
-        : `No lab exams yet (question bank: ${st.bank_size} questions).`;
+        ? `${st.exam_count} practical exams · proctoring on: ${st.proctoring_on}, off: ${st.proctoring_off} · submitted ${st.submitted}, in progress ${st.in_progress}, not started ${st.not_started} (bank: ${st.bank_size} questions)`
+        : `No practical exams yet (question bank: ${st.bank_size} questions).`;
     } catch (e) { $('labStatus').textContent = e.message; }
   }
 
@@ -462,10 +462,10 @@
     if (!$('labExamCard')) return;
     try { const me = await api('/api/auth/me'); $('labSuper').style.display = me.is_super_admin ? 'block' : 'none'; } catch (e) { /* ignore */ }
     $('labRefreshBtn').addEventListener('click', loadLabStatus);
-    $('labAllotBtn').addEventListener('click', () => downloadPdf('/api/labexam/allotment.csv', 'Lab_Exam_Question_Allotment.csv', $('labMsg')));
+    $('labAllotBtn').addEventListener('click', () => downloadPdf('/api/labexam/allotment.csv', 'Practical_Exam_Question_Allotment.csv', $('labMsg')));
     $('labCreateBtn').addEventListener('click', async () => {
       const section = $('labSection').value.trim();
-      if (!confirm(`Create a Lab Exam (one distinct question each) for every student of "${section}"?`)) return;
+      if (!confirm(`Create a Practical Exam (one distinct question each) for every student of "${section}"?`)) return;
       $('labMsg').textContent = 'Creating…';
       try {
         const r = await api('/api/labexam/create', { method: 'POST', body: JSON.stringify({ section, time_limit_minutes: parseInt($('labMinutes').value, 10) || 180, proctoring_enabled: $('labProctor').checked }) });
@@ -474,10 +474,10 @@
       } catch (e) { $('labMsg').textContent = e.message; }
     });
     const setProctoring = async (enabled) => {
-      if (!confirm(`${enabled ? 'Enable' : 'Disable'} proctoring for ALL lab exams?`)) return;
+      if (!confirm(`${enabled ? 'Enable' : 'Disable'} proctoring for ALL practical exams?`)) return;
       try {
         const r = await api('/api/labexam/proctoring', { method: 'PUT', body: JSON.stringify({ enabled }) });
-        $('labMsg').textContent = `Proctoring ${enabled ? 'enabled' : 'disabled'} for ${r.updated} lab exams (students see it the next time they open their exam).`;
+        $('labMsg').textContent = `Proctoring ${enabled ? 'enabled' : 'disabled'} for ${r.updated} practical exams (students see it the next time they open their exam).`;
         loadLabStatus();
       } catch (e) { $('labMsg').textContent = e.message; }
     };

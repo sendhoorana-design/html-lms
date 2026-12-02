@@ -18,6 +18,7 @@ const starterChallenges = require('../data/starterChallenges');
 const { newDoc, addReport, addScoreList } = require('../utils/reportPdf');
 const { resolveRubric } = require('../utils/rubric');
 const AssignmentOutput = require('../models/AssignmentOutput');
+const AssignmentActivity = require('../models/AssignmentActivity');
 
 const router = express.Router();
 router.use(authRequired, requireRole('admin'));
@@ -914,6 +915,18 @@ async function facultyNames(students) {
 }
 const facultyFor = (map, student) => (student && student.managing_admin && map.get(student.managing_admin.toString())) || null;
 
+// Passive activity log (tab switches etc.) per assignment, for the PDF reports.
+async function activityFor(ids) {
+  const rows = await AssignmentActivity.find({ assignment: { $in: ids } }).sort({ at: 1 }).lean();
+  const m = new Map();
+  rows.forEach((r) => {
+    const k = r.assignment.toString();
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push({ type: r.type, detail: r.detail, duration_s: r.duration_s, at: r.at });
+  });
+  return m;
+}
+
 const safeName = (s) => String(s || 'report').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80);
 
 // One student's report.
@@ -929,12 +942,21 @@ router.get('/assignments/:id/report.pdf', asyncHandler(async (req, res) => {
   const vCount = await Violation.countDocuments({ assignment: a._id });
   const out = await AssignmentOutput.findOne({ assignment: a._id }).lean();
   const fmap = await facultyNames([a.student]);
+  const actMap = await activityFor([a._id]);
   const doc = newDoc();
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeName(a.student.full_name)}_${safeName(a.exam.title)}.pdf"`);
   doc.pipe(res);
-  addReport(doc, { ...reportData(a, vCount), output: out || null, faculty: facultyFor(fmap, a.student) });
+  addReport(doc, { ...reportData(a, vCount), output: out || null, faculty: facultyFor(fmap, a.student), activity: actMap.get(a._id.toString()) || [] });
   doc.end();
+}));
+
+// Raw activity log for one assignment (same data as the PDF's Activity Log section).
+router.get('/assignments/:id/activity', asyncHandler(async (req, res) => {
+  const a = await loadOwnedAssignment(req, res);
+  if (!a) return;
+  const m = await activityFor([a._id]);
+  res.json({ activity: m.get(a._id.toString()) || [] });
 }));
 
 // Every submitted student for all exams whose title starts with ?prefix= (e.g. "Brochure
@@ -961,13 +983,14 @@ router.get('/reports/combined.pdf', asyncHandler(async (req, res) => {
   const outRows = await AssignmentOutput.find({ assignment: { $in: rows.map((r) => r._id) } }).lean();
   const outMap = new Map(outRows.map((o) => [o.assignment.toString(), o]));
   const fmap = await facultyNames(rows.map((r) => r.student));
+  const actMap = await activityFor(rows.map((r) => r._id));
   const doc = newDoc();
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeName(prefix)}_all_submissions.pdf"`);
   doc.pipe(res);
   for (const a of rows) {
     a.exam = examMap.get(a.exam.toString());
-    addReport(doc, { ...reportData(a, cmap.get(a._id.toString())), output: outMap.get(a._id.toString()) || null, faculty: facultyFor(fmap, a.student) });
+    addReport(doc, { ...reportData(a, cmap.get(a._id.toString())), output: outMap.get(a._id.toString()) || null, faculty: facultyFor(fmap, a.student), activity: actMap.get(a._id.toString()) || [] });
   }
   doc.end();
 }));

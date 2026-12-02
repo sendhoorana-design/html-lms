@@ -469,6 +469,7 @@
     }
 
     initEditor(data.code || '', false);
+    startActivityTracking(id);
     if (proctoringEnabled) startProctoring();
     startTimer();
 
@@ -490,7 +491,7 @@
     } else { sw.style.display = 'none'; }
     const list = $('instructionsRequirementsList');
     if (requirements && requirements.length) {
-      $('instructionsRequirementsWrap').style.display = 'block';
+      $('instructionsRequirementsWrap').style.display = (schema && schema.components) ? 'none' : 'block';
       list.innerHTML = requirements.map((r) => `<li>${escapeHtml(r)}</li>`).join('');
     } else {
       $('instructionsRequirementsWrap').style.display = 'none';
@@ -1250,6 +1251,66 @@
     $('fullscreenPrompt').style.display = 'none';
   });
 
+  // ---------------- Passive activity tracking (always on, even when proctoring is off) ----------------
+  // Records tab switches / window focus loss with how long the student was away, copy/paste,
+  // fullscreen exits etc. It is only reported to the faculty in the PDF - it never warns or locks.
+  // Browsers do not expose WHICH website was opened elsewhere, so only the absence is recorded.
+  let act = null;
+
+  function startActivityTracking(assignmentId) {
+    stopActivityTracking();
+    act = { id: assignmentId, queue: [], hiddenAt: null, blurAt: null, offlineAt: null, timer: null, fns: [] };
+    const push = (type, detail, duration_s) => { act.queue.push({ type, detail: detail || '', duration_s: duration_s || 0, at: new Date(Date.now() - (['left_tab', 'left_window', 'offline'].includes(type) ? (duration_s || 0) * 1000 : 0)).toISOString() }); if (act.queue.length >= 40) flushActivity(); };
+    const on = (target, ev, fn) => { target.addEventListener(ev, fn, true); act.fns.push([target, ev, fn]); };
+    const secs = (t) => Math.round((Date.now() - t) / 1000);
+    push('session_start', navigator.userAgent.slice(0, 120));
+    on(document, 'visibilitychange', () => {
+      if (document.hidden) { act.hiddenAt = Date.now(); }
+      else if (act.hiddenAt) { push('left_tab', 'Switched to another tab/window', secs(act.hiddenAt)); act.hiddenAt = null; act.blurAt = null; }
+    });
+    on(window, 'blur', () => { if (!document.hidden && !act.blurAt) act.blurAt = Date.now(); });
+    on(window, 'focus', () => {
+      if (act.blurAt && !document.hidden) { const d = secs(act.blurAt); if (d >= 2) push('left_window', 'Exam window lost focus (another window/app/split screen)', d); }
+      act.blurAt = null;
+    });
+    on(document, 'copy', () => push('copy', 'Copied text'));
+    on(document, 'cut', () => push('cut', 'Cut text'));
+    on(document, 'paste', (e) => {
+      let t = ''; try { t = (e.clipboardData && e.clipboardData.getData('text')) || ''; } catch (err) { /* ignore */ }
+      push('paste', `${t.length} characters: ${t.replace(/\s+/g, ' ').slice(0, 80)}`);
+    });
+    on(document, 'fullscreenchange', () => { if (!document.fullscreenElement) push('fullscreen_exit', 'Left fullscreen'); });
+    on(document, 'contextmenu', () => push('right_click', 'Right-click'));
+    on(document, 'keydown', (e) => {
+      const k = (e.key || '').toLowerCase();
+      if (k === 'f12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(k)) || ((e.ctrlKey || e.metaKey) && k === 'u')) push('devtools_key', 'Developer-tools / view-source shortcut');
+    });
+    on(window, 'offline', () => { act.offlineAt = Date.now(); });
+    on(window, 'online', () => { if (act.offlineAt) { push('offline', 'Internet connection lost', secs(act.offlineAt)); act.offlineAt = null; } });
+    on(window, 'pagehide', () => { push('session_end', 'Page closed or reloaded'); flushActivity(true); });
+    act.timer = setInterval(flushActivity, 10000);
+  }
+
+  function flushActivity(beacon) {
+    if (!act || !act.queue.length) return;
+    const events = act.queue.splice(0, 100);
+    const url = `/api/student/assignments/${act.id}/activity`;
+    const body = JSON.stringify({ events });
+    try {
+      fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body, keepalive: !!beacon }).catch(() => {});
+    } catch (e) { /* never interrupt the exam */ }
+  }
+
+  function stopActivityTracking() {
+    if (!act) return;
+    if (act.hiddenAt) act.queue.push({ type: 'left_tab', detail: 'Still away when the exam page closed', duration_s: Math.round((Date.now() - act.hiddenAt) / 1000), at: new Date().toISOString() });
+    act.queue.push({ type: 'session_end', detail: 'Left the exam screen', duration_s: 0, at: new Date().toISOString() });
+    flushActivity(true);
+    clearInterval(act.timer);
+    act.fns.forEach(([t, ev, fn]) => t.removeEventListener(ev, fn, true));
+    act = null;
+  }
+
   function startProctoring() {
     proctoringActive = true;
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -1277,6 +1338,7 @@
   }
 
   function stopProctoring() {
+    stopActivityTracking();
     proctoringActive = false;
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('blur', onWindowBlur);
